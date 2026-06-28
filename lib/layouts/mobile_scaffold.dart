@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:daily_you/config_provider.dart';
 import 'package:daily_you/layouts/fast_page_view_scroll_physics.dart';
 import 'package:daily_you/pages/settings/notification_settings.dart';
+import 'package:daily_you/providers/entries_provider.dart';
 import 'package:easy_debounce/easy_debounce.dart';
 import 'package:flutter/material.dart';
 import 'package:daily_you/l10n/generated/app_localizations.dart';
@@ -24,6 +25,7 @@ class _MobileScaffoldState extends State<MobileScaffold> {
   int currentIndex = 0;
   late final PageController _pageController;
   final List<bool> _isScrolled = [false, false, false];
+  bool _showHomeSearch = false;
 
   late final List<ScrollController> _scrollControllers;
 
@@ -161,6 +163,60 @@ class _MobileScaffoldState extends State<MobileScaffold> {
       allowSnapshotting: false,
       builder: (context) => const SettingsPage(),
     ));
+  }
+
+  Widget _buildHomeSearchOverlay(BuildContext context, AppLocalizations l10n) {
+    final entriesProvider = Provider.of<EntriesProvider>(context);
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Container(
+        color: Theme.of(context).colorScheme.surface,
+        padding: const EdgeInsets.only(top: 4, bottom: 8, left: 8, right: 8),
+        child: SearchBar(
+          controller: TextEditingController(text: entriesProvider.searchText),
+          leading: Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Icon(
+              Icons.search_rounded,
+              color: Theme.of(context).colorScheme.secondary,
+            ),
+          ),
+          trailing: [
+            if (entriesProvider.searchText.isNotEmpty)
+              IconButton(
+                visualDensity: VisualDensity(horizontal: VisualDensity.minimumDensity),
+                icon: const Icon(Icons.clear),
+                onPressed: () {
+                  entriesProvider.searchText = "";
+                  setState(() {});
+                },
+              ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () {
+                setState(() {
+                  _showHomeSearch = false;
+                });
+              },
+            ),
+          ],
+          hintText: l10n.searchLogsHint,
+          padding: WidgetStateProperty.all(const EdgeInsets.only(left: 4, right: 4)),
+          backgroundColor: WidgetStatePropertyAll(
+            Theme.of(context).colorScheme.secondaryContainer,
+          ),
+          onChanged: (queryText) => EasyDebounce.debounce(
+            'home-search-debounce',
+            const Duration(milliseconds: 300),
+            () {
+              entriesProvider.searchText = queryText;
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   bool _shouldShowNotificationButton(ConfigProvider configProvider) {
@@ -332,6 +388,19 @@ class _MobileScaffoldState extends State<MobileScaffold> {
           elevation: _isScrolled[currentIndex] ? 1 : 0,
           scrolledUnderElevation: 1,
           actions: [
+            if (currentIndex == 0) ...[
+              // Home tab search icon
+              IconButton(
+                icon: const Icon(Icons.search_rounded),
+                onPressed: () {
+                  setState(() {
+                    _showHomeSearch = true;
+                  });
+                },
+              ),
+            ] else if (currentIndex == 1) ...[
+              // Gallery tab already has its own search built-in
+            ],
             if (_shouldShowNotificationButton(configProvider))
               IconButton(
                 icon: const Icon(Icons.notifications_off_rounded),
@@ -343,19 +412,25 @@ class _MobileScaffoldState extends State<MobileScaffold> {
             ),
           ],
         ),
-        body: PageView(
-          controller: _pageController,
-          physics: const FastPageViewScrollPhysics(),
-          onPageChanged: (index) {
-            FocusManager.instance.primaryFocus?.unfocus();
-            EasyDebounce.debounce(
-                "page-change",
-                const Duration(milliseconds: 150),
-                () => setState(() {
-                      currentIndex = index;
-                    }));
-          },
-          children: pages,
+        body: Stack(
+          children: [
+            PageView(
+              controller: _pageController,
+              physics: const FastPageViewScrollPhysics(),
+              onPageChanged: (index) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                EasyDebounce.debounce(
+                    "page-change",
+                    const Duration(milliseconds: 150),
+                    () => setState(() {
+                          currentIndex = index;
+                        }));
+              },
+              children: pages,
+            ),
+            if (currentIndex == 0 && _showHomeSearch)
+              _buildHomeSearchOverlay(context, l10n),
+          ],
         ),
         bottomNavigationBar: NavigationBar(
           height: 65,
