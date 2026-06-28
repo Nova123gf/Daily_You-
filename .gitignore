@@ -1,44 +1,56 @@
-```
-# Build artifacts
-*.o
-*.obj
-*.a
-*.lib
-*.so
-*.dll
-*.exe
-*.out
-
-# Dependencies
-.pub/
-.dart_tool/
-build/
-
-# Logs and temp files
+# Miscellaneous
+*.class
 *.log
-*.tmp
+*.pyc
 *.swp
-
-# Environment
-.env
-.env.local
-*.env.*
-
-# Editors
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS generated files
 .DS_Store
-Thumbs.db
+.atom/
+.buildlog/
+.history
+.svn/
+migrate_working_dir/
 
-# Coverage reports
-coverage/
-htmlcov/
-.coverage
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
 
-# Package manager
-node_modules/
-```
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Appimage
+AppDir
+appimage-build
+*.AppImage*
+
+# FVM Version Cache
+.fvm/
+
+# direnv
+.direnv/
+android/app/.cxx/
