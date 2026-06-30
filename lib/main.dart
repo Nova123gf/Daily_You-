@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -8,6 +9,7 @@ import 'package:daily_you/database/app_database.dart';
 import 'package:daily_you/device_info_service.dart';
 import 'package:daily_you/notification_manager.dart';
 import 'package:daily_you/pages/launch_page.dart';
+import 'package:daily_you/providers/albums_provider.dart';
 import 'package:daily_you/providers/entries_provider.dart';
 import 'package:daily_you/providers/entry_images_provider.dart';
 import 'package:daily_you/providers/templates_provider.dart';
@@ -135,15 +137,11 @@ void main() async {
   final themeProvider = ThemeModeProvider();
   await themeProvider.initializeThemeFromConfig();
 
-  // Get current device info
-  await DeviceInfoService().init();
-
-  // Notification only supported on android
+  // Notification plugin init is fast and HomePage checks it synchronously
+  // right at startup (notification-tap launch handling), so keep this one
+  // blocking to avoid a null-check crash on cold start.
   if (Platform.isAndroid) {
-    await FlutterDisplayMode.setHighRefreshRate();
     await NotificationManager.instance.init();
-
-    await AndroidAlarmManager.initialize();
   }
 
   runApp(MultiProvider(providers: [
@@ -159,10 +157,28 @@ void main() async {
     ChangeNotifierProvider<TemplatesProvider>(
       create: (_) => TemplatesProvider.instance,
     ),
+    ChangeNotifierProvider<AlbumsProvider>(
+      create: (_) => AlbumsProvider.instance,
+    ),
     ChangeNotifierProvider<ConfigProvider>(
       create: (_) => ConfigProvider.instance,
     )
   ], builder: (context, child) => const MainApp()));
+
+  // None of the below is needed to show the first frame, so run it after
+  // the app is already on screen instead of blocking startup on it.
+  unawaited(_initNonEssentialServices());
+}
+
+Future<void> _initNonEssentialServices() async {
+  // Get current device info
+  await DeviceInfoService().init();
+
+  // Notification only supported on android
+  if (Platform.isAndroid) {
+    await FlutterDisplayMode.setHighRefreshRate();
+    await AndroidAlarmManager.initialize();
+  }
 }
 
 Future<void> setAlarm({bool firstSet = false}) async {

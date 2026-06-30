@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:daily_you/config_provider.dart';
 import 'package:daily_you/database/app_database.dart';
-import 'package:daily_you/database/image_storage.dart';
 import 'package:daily_you/device_info_service.dart';
 import 'package:daily_you/launch_intent.dart';
 import 'package:daily_you/widgets/auth_popup.dart';
@@ -40,9 +40,12 @@ class _LaunchPageState extends State<LaunchPage> {
   }
 
   Future _initializeApp() async {
-    await _storeLocalizedNotificationStrings();
-    await _updateAppShortcuts();
+    // The database connection gates the actual content, so do that first
+    // and navigate as soon as it's ready. Shortcuts/notification strings
+    // don't need to block the first screen from showing.
     await _checkDatabaseConnection();
+    unawaited(_storeLocalizedNotificationStrings());
+    unawaited(_updateAppShortcuts());
   }
 
   Future _updateAppShortcuts() async {
@@ -75,17 +78,16 @@ class _LaunchPageState extends State<LaunchPage> {
   Future _storeLocalizedNotificationStrings() async {
     var prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    await prefs.setString(
-        'dailyReminderTitle', AppLocalizations.of(context)!.dailyReminderTitle);
-    if (!mounted) return;
-    await prefs.setString('dailyReminderDescription',
-        AppLocalizations.of(context)!.dailyReminderDescription);
-    if (!mounted) return;
-    await prefs.setString('onThisDayNotificationTitle',
-        AppLocalizations.of(context)!.flashbackOnThisDay);
-    if (!mounted) return;
-    await prefs.setString('onThisDayNotificationDescription',
-        AppLocalizations.of(context)!.settingsOnThisDayDescription);
+    await Future.wait([
+      prefs.setString('dailyReminderTitle',
+          AppLocalizations.of(context)!.dailyReminderTitle),
+      prefs.setString('dailyReminderDescription',
+          AppLocalizations.of(context)!.dailyReminderDescription),
+      prefs.setString('onThisDayNotificationTitle',
+          AppLocalizations.of(context)!.flashbackOnThisDay),
+      prefs.setString('onThisDayNotificationDescription',
+          AppLocalizations.of(context)!.settingsOnThisDayDescription),
+    ]);
   }
 
   Future _checkDatabaseConnection() async {
@@ -103,15 +105,10 @@ class _LaunchPageState extends State<LaunchPage> {
                 onSuccess: () {},
               ));
     }
-    //Initialize Database
-    if (await AppDatabase.instance.init()) {
-      if (ImageStorage.instance.usingExternalLocation()) {
-        if (await ImageStorage.instance.hasExternalLocationPermission()) {
-          await _nextPage();
-        }
-      } else {
-        await _nextPage();
-      }
+    // Android SAF calls can be slow at startup. Open the local database first;
+    // normal writes still update the configured external database location.
+    if (await AppDatabase.instance.init(forceWithoutSync: Platform.isAndroid)) {
+      await _nextPage();
     }
 
     setState(() {
@@ -132,7 +129,11 @@ class _LaunchPageState extends State<LaunchPage> {
   @override
   Widget build(BuildContext context) {
     return isLoading
-        ? const Scaffold(body: SizedBox())
+        ? const Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
+          )
         : Scaffold(
             extendBody: true,
             body: Center(

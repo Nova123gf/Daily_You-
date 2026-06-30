@@ -67,6 +67,7 @@ class ZipUtils {
 
   static Future<void> decodeArchive(Map<String, dynamic> args) async {
     SendPort sendPort = args["port"];
+    final outputFolder = normalize(absolute(args["outputFolder"] as String));
     var decoder = ZipDecoder().decodeStream(InputFileStream(args["inputFile"]));
 
     // Track number of files for progress indication
@@ -83,7 +84,11 @@ class ZipUtils {
         if (fileName.startsWith('/')) {
           fileName = fileName.substring(1);
         }
-        final file = File(join(args["outputFolder"], fileName));
+        final filePath = normalize(absolute(join(outputFolder, fileName)));
+        if (!isWithin(outputFolder, filePath) && filePath != outputFolder) {
+          continue;
+        }
+        final file = File(filePath);
         await file.create(recursive: true);
         await file.writeAsBytes(bytes);
 
@@ -91,8 +96,13 @@ class ZipUtils {
         processedFileCount += 1;
         sendPort.send((processedFileCount / totalFileCount) * 100);
       } else {
-        await Directory(join(args["outputFolder"], entry.name))
-            .create(recursive: true);
+        final directoryPath =
+            normalize(absolute(join(outputFolder, entry.name)));
+        if (!isWithin(outputFolder, directoryPath) &&
+            directoryPath != outputFolder) {
+          continue;
+        }
+        await Directory(directoryPath).create(recursive: true);
       }
     }
   }

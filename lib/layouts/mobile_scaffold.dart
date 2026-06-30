@@ -2,8 +2,12 @@ import 'dart:io';
 
 import 'package:daily_you/config_provider.dart';
 import 'package:daily_you/layouts/fast_page_view_scroll_physics.dart';
+import 'package:daily_you/pages/entries_list_page.dart';
+import 'package:daily_you/pages/albums_page.dart';
+import 'package:daily_you/widgets/entry_card_widget.dart';
 import 'package:daily_you/pages/settings/notification_settings.dart';
 import 'package:daily_you/providers/entries_provider.dart';
+import 'package:daily_you/providers/entry_images_provider.dart';
 import 'package:easy_debounce/easy_debounce.dart';
 import 'package:flutter/material.dart';
 import 'package:daily_you/l10n/generated/app_localizations.dart';
@@ -24,14 +28,17 @@ class MobileScaffold extends StatefulWidget {
 class _MobileScaffoldState extends State<MobileScaffold> {
   int currentIndex = 0;
   late final PageController _pageController;
-  final List<bool> _isScrolled = [false, false, false];
+  final List<bool> _isScrolled = [false, false, false, false];
   bool _showHomeSearch = false;
+  final TextEditingController _homeSearchController = TextEditingController();
+  final FocusNode _homeSearchFocusNode = FocusNode();
 
   late final List<ScrollController> _scrollControllers;
 
   final List<Widget> pages = [
     const HomePage(),
     const GalleryPage(),
+    const AlbumsPage(),
     const StatsPage(),
   ];
 
@@ -51,6 +58,8 @@ class _MobileScaffoldState extends State<MobileScaffold> {
   @override
   void dispose() {
     _pageController.dispose();
+    _homeSearchController.dispose();
+    _homeSearchFocusNode.dispose();
     for (final c in _scrollControllers) {
       c.dispose();
     }
@@ -165,54 +174,144 @@ class _MobileScaffoldState extends State<MobileScaffold> {
     ));
   }
 
+  void _openHomeSearch() {
+    _homeSearchController.text = EntriesProvider.instance.searchText;
+    setState(() {
+      _showHomeSearch = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _homeSearchFocusNode.requestFocus();
+    });
+  }
+
+  void _closeHomeSearch({bool clearSearch = false}) {
+    EasyDebounce.cancel('home-search-debounce');
+    if (clearSearch) {
+      EntriesProvider.instance.searchText = "";
+      _homeSearchController.clear();
+    }
+    _homeSearchFocusNode.unfocus();
+    setState(() {
+      _showHomeSearch = false;
+    });
+  }
+
   Widget _buildHomeSearchOverlay(BuildContext context, AppLocalizations l10n) {
     final entriesProvider = Provider.of<EntriesProvider>(context);
-    return Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
-      child: Container(
-        color: Theme.of(context).colorScheme.surface,
-        padding: const EdgeInsets.only(top: 4, bottom: 8, left: 8, right: 8),
-        child: SearchBar(
-          controller: TextEditingController(text: entriesProvider.searchText),
-          leading: Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Icon(
-              Icons.search_rounded,
-              color: Theme.of(context).colorScheme.secondary,
-            ),
-          ),
-          trailing: [
-            if (entriesProvider.searchText.isNotEmpty)
-              IconButton(
-                visualDensity: VisualDensity(horizontal: VisualDensity.minimumDensity),
-                icon: const Icon(Icons.clear),
-                onPressed: () {
-                  entriesProvider.searchText = "";
-                  setState(() {});
-                },
+    final entryImagesProvider = Provider.of<EntryImagesProvider>(context);
+    final theme = Theme.of(context);
+    final entries = entriesProvider.getFilteredEntries();
+
+    return Positioned.fill(
+      child: Material(
+        color: theme.colorScheme.surface,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Padding(
+                padding:
+                    const EdgeInsets.only(top: 4, bottom: 8, left: 8, right: 8),
+                child: SearchBar(
+                  focusNode: _homeSearchFocusNode,
+                  controller: _homeSearchController,
+                  leading: Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: Icon(
+                      Icons.search_rounded,
+                      color: theme.colorScheme.secondary,
+                    ),
+                  ),
+                  trailing: [
+                    if (_homeSearchController.text.isNotEmpty)
+                      IconButton(
+                        visualDensity: const VisualDensity(
+                            horizontal: VisualDensity.minimumDensity),
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          EasyDebounce.cancel('home-search-debounce');
+                          _homeSearchController.clear();
+                          entriesProvider.searchText = "";
+                          setState(() {});
+                        },
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => _closeHomeSearch(clearSearch: true),
+                    ),
+                  ],
+                  hintText: l10n.searchLogsHint,
+                  padding: WidgetStateProperty.all(
+                      const EdgeInsets.only(left: 4, right: 4)),
+                  backgroundColor: WidgetStatePropertyAll(
+                      theme.colorScheme.secondaryContainer),
+                  onChanged: (queryText) {
+                    setState(() {});
+                    EasyDebounce.debounce(
+                      'home-search-debounce',
+                      const Duration(milliseconds: 300),
+                      () {
+                        entriesProvider.searchText = queryText;
+                      },
+                    );
+                  },
+                  onSubmitted: (_) => _homeSearchFocusNode.requestFocus(),
+                ),
               ),
-            IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: () {
-                setState(() {
-                  _showHomeSearch = false;
-                });
-              },
-            ),
-          ],
-          hintText: l10n.searchLogsHint,
-          padding: WidgetStateProperty.all(const EdgeInsets.only(left: 4, right: 4)),
-          backgroundColor: WidgetStatePropertyAll(
-            Theme.of(context).colorScheme.secondaryContainer,
-          ),
-          onChanged: (queryText) => EasyDebounce.debounce(
-            'home-search-debounce',
-            const Duration(milliseconds: 300),
-            () {
-              entriesProvider.searchText = queryText;
-            },
+              if (entriesProvider.searchText.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    l10n.logCount(entries.length),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: entriesProvider.searchText.isEmpty
+                    ? Center(child: Text(l10n.searchLogsHint))
+                    : entries.isEmpty
+                        ? Center(child: Text(l10n.noLogs))
+                        : GridView.builder(
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+                            gridDelegate:
+                                const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 300,
+                              crossAxisSpacing: 1,
+                              mainAxisSpacing: 1,
+                              childAspectRatio: 1,
+                            ),
+                            itemCount: entries.length,
+                            itemBuilder: (context, index) {
+                              final entry = entries[index];
+                              return GestureDetector(
+                                onTap: () async {
+                                  _homeSearchFocusNode.unfocus();
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      allowSnapshotting: false,
+                                      builder: (context) => EntriesListPage(
+                                        index: index,
+                                        getEntries: () => EntriesProvider
+                                            .instance
+                                            .getFilteredEntries(),
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: EntryCardWidget(
+                                  entry: entry,
+                                  images:
+                                      entryImagesProvider.getForEntry(entry),
+                                ),
+                              );
+                            },
+                          ),
+              ),
+            ],
           ),
         ),
       ),
@@ -318,57 +417,70 @@ class _MobileScaffoldState extends State<MobileScaffold> {
   }) {
     return SafeArea(
       child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(28, 16, 16, 10),
-          child: Text(l10n.appTitle, style: theme.textTheme.headlineSmall),
-        ),
-        _buildNavItem(
-          context,
-          theme,
-          0,
-          Icons.home_rounded,
-          l10n.pageHomeTitle,
-          onTap: closeDrawer
-              ? () {
-                  Navigator.of(context).pop();
-                  _switchPage(0);
-                }
-              : null,
-        ),
-        _buildNavItem(
-          context,
-          theme,
-          1,
-          Icons.photo_library_rounded,
-          l10n.pageGalleryTitle,
-          onTap: closeDrawer
-              ? () {
-                  Navigator.of(context).pop();
-                  _switchPage(1);
-                }
-              : null,
-        ),
-        _buildNavItem(
-          context,
-          theme,
-          2,
-          Icons.auto_graph_rounded,
-          l10n.pageStatisticsTitle,
-          onTap: closeDrawer
-              ? () {
-                  Navigator.of(context).pop();
-                  _switchPage(2);
-                }
-              : null,
-        ),
-        const Spacer(),
-        const Divider(indent: 16, endIndent: 16),
-        _buildSettingsItem(context, theme, l10n, closeDrawer: closeDrawer),
-        const SizedBox(height: 8),
-      ],
-    ),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 16, 16, 10),
+            child: Text(l10n.appTitle, style: theme.textTheme.headlineSmall),
+          ),
+          _buildNavItem(
+            context,
+            theme,
+            0,
+            Icons.home_rounded,
+            l10n.pageHomeTitle,
+            onTap: closeDrawer
+                ? () {
+                    Navigator.of(context).pop();
+                    _switchPage(0);
+                  }
+                : null,
+          ),
+          _buildNavItem(
+            context,
+            theme,
+            1,
+            Icons.photo_library_rounded,
+            l10n.pageGalleryTitle,
+            onTap: closeDrawer
+                ? () {
+                    Navigator.of(context).pop();
+                    _switchPage(1);
+                  }
+                : null,
+          ),
+          _buildNavItem(
+            context,
+            theme,
+            2,
+            Icons.photo_album_rounded,
+            'Albums',
+            onTap: closeDrawer
+                ? () {
+                    Navigator.of(context).pop();
+                    _switchPage(2);
+                  }
+                : null,
+          ),
+          _buildNavItem(
+            context,
+            theme,
+            3,
+            Icons.auto_graph_rounded,
+            l10n.pageStatisticsTitle,
+            onTap: closeDrawer
+                ? () {
+                    Navigator.of(context).pop();
+                    _switchPage(3);
+                  }
+                : null,
+          ),
+          const Spacer(),
+          const Divider(indent: 16, endIndent: 16),
+          _buildSettingsItem(context, theme, l10n, closeDrawer: closeDrawer),
+          const SizedBox(height: 8),
+        ],
+      ),
     );
   }
 
@@ -392,11 +504,7 @@ class _MobileScaffoldState extends State<MobileScaffold> {
               // Home tab search icon
               IconButton(
                 icon: const Icon(Icons.search_rounded),
-                onPressed: () {
-                  setState(() {
-                    _showHomeSearch = true;
-                  });
-                },
+                onPressed: _openHomeSearch,
               ),
             ] else if (currentIndex == 1) ...[
               // Gallery tab already has its own search built-in
@@ -456,6 +564,10 @@ class _MobileScaffoldState extends State<MobileScaffold> {
             NavigationDestination(
               icon: const Icon(Icons.photo_library_rounded),
               label: l10n.pageGalleryTitle,
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.photo_album_rounded),
+              label: 'Albums',
             ),
             NavigationDestination(
               icon: const Icon(Icons.auto_graph_rounded),
@@ -560,6 +672,7 @@ class _MobileScaffoldState extends State<MobileScaffold> {
     final List<String> pageTitles = [
       l10n.pageHomeTitle,
       l10n.pageGalleryTitle,
+      'Albums',
       l10n.pageStatisticsTitle,
     ];
 

@@ -21,6 +21,8 @@ class EntriesProvider with ChangeNotifier {
   EntriesProvider._init();
 
   List<Entry> entries = List.empty();
+  Map<int, Entry> _entriesById = {};
+  Map<int, Entry> get entriesById => _entriesById;
 
   Map<DateTime, List<Entry>> _entriesByDay = {};
 
@@ -73,6 +75,7 @@ class EntriesProvider with ChangeNotifier {
   /// Load the provider's data from the app database
   Future<void> load() async {
     entries = await EntryDao.getAll();
+    _entriesById = {for (final e in entries) e.id!: e};
     _calculateWordCount();
     _calculateEntriesByDay();
     _calculateFilteredEntries();
@@ -85,6 +88,7 @@ class EntriesProvider with ChangeNotifier {
     // Insert the entry into the database so that it has an ID
     final entryWithId = await EntryDao.add(entry);
     entries.add(entryWithId);
+    _entriesById[entryWithId.id!] = entryWithId;
     await AppDatabase.instance.updateExternalDatabase();
 
     if (!skipUpdate) {
@@ -105,6 +109,7 @@ class EntriesProvider with ChangeNotifier {
     await EntryDao.update(entry);
     final index = entries.indexWhere((x) => x.id == entry.id);
     entries[index] = entry;
+    _entriesById[entry.id!] = entry;
     // Reverse chronological order such that the most recent day is first
     entries.sort((a, b) => compareDateOnly(b.timeCreate, a.timeCreate));
     await AppDatabase.instance.updateExternalDatabase();
@@ -120,6 +125,7 @@ class EntriesProvider with ChangeNotifier {
   Future<void> remove(Entry entry) async {
     await EntryDao.remove(entry.id!);
     entries.removeWhere((x) => x.id == entry.id);
+    _entriesById.remove(entry.id);
     await AppDatabase.instance.updateExternalDatabase();
 
     // Update stats

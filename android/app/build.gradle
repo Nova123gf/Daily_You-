@@ -65,10 +65,21 @@ android {
 
     signingConfigs {
         release {
-            keyAlias keystoreProperties['keyAlias']
-            keyPassword keystoreProperties['keyPassword']
-            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null
-            storePassword keystoreProperties['storePassword']
+            if (keystorePropertiesFile.exists()) {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null
+                storePassword keystoreProperties['storePassword']
+            } else {
+                // No key.properties yet (no real keystore configured).
+                // Fall back to the debug key so local release/profile builds
+                // still work for testing. Add android/key.properties with a
+                // real keystore before publishing.
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+                storeFile file("${System.properties['user.home']}/.android/debug.keystore")
+                storePassword 'android'
+            }
 	}
     }
 

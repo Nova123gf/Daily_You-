@@ -12,18 +12,30 @@ class EntryImagesProvider with ChangeNotifier {
 
   List<EntryImage> images = List.empty();
   Map<int, EntryImage?> _firstImageByEntryId = {};
+  Map<int, List<EntryImage>> _imagesByEntryId = {};
 
   void _rebuildCache() {
-    final cache = <int, EntryImage?>{};
+    final firstImageByEntryId = <int, EntryImage?>{};
+    final imagesByEntryId = <int, List<EntryImage>>{};
+
     for (final img in images) {
       final id = img.entryId;
       if (id == null) continue;
-      final existing = cache[id];
+
+      imagesByEntryId.putIfAbsent(id, () => []).add(img);
+
+      final existing = firstImageByEntryId[id];
       if (existing == null || img.imgRank > existing.imgRank) {
-        cache[id] = img;
+        firstImageByEntryId[id] = img;
       }
     }
-    _firstImageByEntryId = cache;
+
+    for (final entryImages in imagesByEntryId.values) {
+      entryImages.sort((a, b) => b.imgRank.compareTo(a.imgRank));
+    }
+
+    _firstImageByEntryId = firstImageByEntryId;
+    _imagesByEntryId = imagesByEntryId;
   }
 
   /// Load the provider's data from the app database
@@ -67,9 +79,8 @@ class EntryImagesProvider with ChangeNotifier {
 
   /// Get the images for a given entry, sorted by rank descending.
   List<EntryImage> getForEntry(Entry entry) {
-    final imagesForEntry =
-        images.where((img) => img.entryId == entry.id!).toList();
-    imagesForEntry.sort((a, b) => b.imgRank.compareTo(a.imgRank));
-    return imagesForEntry;
+    final entryId = entry.id;
+    if (entryId == null) return [];
+    return List<EntryImage>.unmodifiable(_imagesByEntryId[entryId] ?? []);
   }
 }

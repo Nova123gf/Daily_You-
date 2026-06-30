@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -32,8 +33,9 @@ class LocalImageCache {
   final CacheManager _diskCache;
   String? tempImgFolderPath;
   final _pending = <String>{};
+  final Map<String, List<Completer<Uint8List?>>> _pendingCompleters = {};
   final FileBytesCache imageCache =
-      FileBytesCache(maxCacheSize: 10 * 1024 * 1024);
+      FileBytesCache(maxCacheSize: 30 * 1024 * 1024);
   final Pool imgFetchPool = Pool(5);
 
   SendPort? _resizeSendPort;
@@ -80,6 +82,40 @@ class LocalImageCache {
       }
 
       _pending.remove(key);
+
+      final waiters = _pendingCompleters.remove(key);
+      if (waiters != null) {
+        for (final completer in waiters) {
+          if (!completer.isCompleted) completer.complete(bytes);
+        }
+      }
+    }
+  }
+
+  /// Requests a resize and waits for it to finish (bounded by [timeout]).
+  /// Returns the resized bytes, or null if it times out / fails.
+  Future<Uint8List?> _resizeAndWait(String originalPath, int width,
+      {Duration timeout = const Duration(milliseconds: 800)}) async {
+    final key = '${originalPath}_w$width';
+
+    if (_resizeSendPort == null) return null;
+
+    final completer = Completer<Uint8List?>();
+    _pendingCompleters.putIfAbsent(key, () => []).add(completer);
+
+    if (!_pending.contains(key) && _pending.length < 30) {
+      _pending.add(key);
+      _resizeSendPort!.send(ResizeRequest(key, originalPath, width));
+    } else if (!_pending.contains(key)) {
+      // Pool full and not already queued: don't block on it.
+      _pendingCompleters[key]?.remove(completer);
+      return null;
+    }
+
+    try {
+      return await completer.future.timeout(timeout);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -121,9 +157,15 @@ class LocalImageCache {
       return bytes;
     }
 
-    // Prime cache in the background
-    primeCache(originalPath, width);
+    // Wait briefly for the background resize so we don't hand out a
+    // full-resolution original just to render a small thumbnail.
+    final resized = await _resizeAndWait(originalPath, width);
+    if (resized != null) {
+      return resized;
+    }
 
+    // Last resort: resize is still running or failed. Fall back to the
+    // original so something is shown, but don't block on it.
     final originalBytes = await ImageStorage.instance.getBytes(originalPath);
     if (originalBytes == null) return null;
 

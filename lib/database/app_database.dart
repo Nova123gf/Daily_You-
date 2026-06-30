@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:daily_you/config_provider.dart';
 import 'package:daily_you/database/image_storage.dart';
 import 'package:daily_you/utils/file_layer.dart';
+import 'package:daily_you/models/album.dart';
 import 'package:daily_you/models/entry.dart';
 import 'package:daily_you/models/image.dart';
 import 'package:daily_you/models/template.dart';
+import 'package:daily_you/providers/albums_provider.dart';
 import 'package:daily_you/providers/entries_provider.dart';
 import 'package:daily_you/providers/entry_images_provider.dart';
 import 'package:daily_you/providers/templates_provider.dart';
@@ -41,11 +43,14 @@ class AppDatabase {
 
   Future<void> open() async {
     _database = await openDatabase(_internalPath!,
-        version: 3, onCreate: _createDatabase, onUpgrade: _onUpgrade);
+        version: 5, onCreate: _createDatabase, onUpgrade: _onUpgrade);
 
-    await EntriesProvider.instance.load();
-    await EntryImagesProvider.instance.load();
-    await TemplatesProvider.instance.load();
+    await Future.wait([
+      EntriesProvider.instance.load(),
+      EntryImagesProvider.instance.load(),
+      TemplatesProvider.instance.load(),
+      AlbumsProvider.instance.load(),
+    ]);
   }
 
   Future<void> close() async {
@@ -268,6 +273,40 @@ CREATE TABLE $imagesTable (
     FOREIGN KEY (${EntryImageFields.entryId}) REFERENCES $entriesTable (id)
 )
 ''');
+    await _createAlbumTables(db);
+  }
+
+  Future<void> _createAlbumTables(Database db) async {
+    await db.execute('''
+CREATE TABLE $albumsTable (
+  ${AlbumFields.id} INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  ${AlbumFields.name} TEXT NOT NULL,
+  ${AlbumFields.timeCreate} DATETIME NOT NULL DEFAULT (DATETIME('now')),
+  ${AlbumFields.timeModified} DATETIME NOT NULL DEFAULT (DATETIME('now'))
+)
+''');
+    await db.execute('''
+CREATE TABLE $albumEntriesTable (
+  ${AlbumEntryFields.albumId} INTEGER NOT NULL,
+  ${AlbumEntryFields.entryId} INTEGER NOT NULL,
+  ${AlbumEntryFields.text} TEXT NOT NULL DEFAULT '',
+  ${AlbumEntryFields.timeCreate} DATETIME NOT NULL DEFAULT (DATETIME('now')),
+  PRIMARY KEY (${AlbumEntryFields.albumId}, ${AlbumEntryFields.entryId}),
+  FOREIGN KEY (${AlbumEntryFields.albumId}) REFERENCES $albumsTable (${AlbumFields.id}),
+  FOREIGN KEY (${AlbumEntryFields.entryId}) REFERENCES $entriesTable (${EntryFields.id})
+)
+''');
+    await db.execute('''
+CREATE TABLE $albumEntryImagesTable (
+  ${AlbumEntryImageFields.albumId} INTEGER NOT NULL,
+  ${AlbumEntryImageFields.entryId} INTEGER NOT NULL,
+  ${AlbumEntryImageFields.imageId} INTEGER NOT NULL,
+  PRIMARY KEY (${AlbumEntryImageFields.albumId}, ${AlbumEntryImageFields.entryId}, ${AlbumEntryImageFields.imageId}),
+  FOREIGN KEY (${AlbumEntryImageFields.albumId}) REFERENCES $albumsTable (${AlbumFields.id}),
+  FOREIGN KEY (${AlbumEntryImageFields.entryId}) REFERENCES $entriesTable (${EntryFields.id}),
+  FOREIGN KEY (${AlbumEntryImageFields.imageId}) REFERENCES $imagesTable (${EntryImageFields.id})
+)
+''');
   }
 
   void _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -334,6 +373,39 @@ FROM old_entries;
 DROP TABLE old_entries;
     ''');
       });
+    }
+    if (oldVersion <= 3) {
+      await _createAlbumTables(db);
+    }
+    if (oldVersion == 4) {
+      await db.execute(
+          "ALTER TABLE $albumEntriesTable ADD COLUMN ${AlbumEntryFields.text} TEXT NOT NULL DEFAULT ''");
+      await db.execute('''
+CREATE TABLE $albumEntryImagesTable (
+  ${AlbumEntryImageFields.albumId} INTEGER NOT NULL,
+  ${AlbumEntryImageFields.entryId} INTEGER NOT NULL,
+  ${AlbumEntryImageFields.imageId} INTEGER NOT NULL,
+  PRIMARY KEY (${AlbumEntryImageFields.albumId}, ${AlbumEntryImageFields.entryId}, ${AlbumEntryImageFields.imageId}),
+  FOREIGN KEY (${AlbumEntryImageFields.albumId}) REFERENCES $albumsTable (${AlbumFields.id}),
+  FOREIGN KEY (${AlbumEntryImageFields.entryId}) REFERENCES $entriesTable (${EntryFields.id}),
+  FOREIGN KEY (${AlbumEntryImageFields.imageId}) REFERENCES $imagesTable (${EntryImageFields.id})
+)
+''');
+      await db.execute('''
+UPDATE $albumEntriesTable
+SET ${AlbumEntryFields.text} = (
+  SELECT ${EntryFields.text}
+  FROM $entriesTable
+  WHERE $entriesTable.${EntryFields.id} = $albumEntriesTable.${AlbumEntryFields.entryId}
+)
+WHERE ${AlbumEntryFields.text} = ''
+''');
+      await db.execute('''
+INSERT OR IGNORE INTO $albumEntryImagesTable (${AlbumEntryImageFields.albumId}, ${AlbumEntryImageFields.entryId}, ${AlbumEntryImageFields.imageId})
+SELECT $albumEntriesTable.${AlbumEntryFields.albumId}, $albumEntriesTable.${AlbumEntryFields.entryId}, $imagesTable.${EntryImageFields.id}
+FROM $albumEntriesTable
+JOIN $imagesTable ON $imagesTable.${EntryImageFields.entryId} = $albumEntriesTable.${AlbumEntryFields.entryId}
+''');
     }
   }
 }

@@ -64,6 +64,9 @@ dependencies:
   flutter_expandable_fab: ^2.3.0
   shamsi_date:
   persian_datetime_picker: ^3.2.0
+  google_sign_in: ^7.2.0
+  googleapis: ^16.0.0
+  extension_google_sign_in_as_googleapis_auth: ^3.0.0
 dev_dependencies:
   flutter_lints: ^6.0.0
 

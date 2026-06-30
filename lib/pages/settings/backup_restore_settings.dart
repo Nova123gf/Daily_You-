@@ -1,6 +1,7 @@
 import 'package:daily_you/utils/backup_restore_utils.dart';
 import 'package:daily_you/utils/import_utils.dart';
 import 'package:daily_you/utils/export_utils.dart';
+import 'package:daily_you/utils/google_drive_backup_service.dart';
 import 'package:daily_you/widgets/settings_icon_action.dart';
 import 'package:flutter/material.dart';
 import 'package:daily_you/l10n/generated/app_localizations.dart';
@@ -201,6 +202,89 @@ class _BackupRestoreSettingsState extends State<BackupRestoreSettings> {
     }
   }
 
+  Future<void> _cloudBackupData(BuildContext context) async {
+    ValueNotifier<String> statusNotifier = ValueNotifier<String>("");
+
+    BackupRestoreUtils.showLoadingStatus(context, statusNotifier);
+
+    bool success = await BackupRestoreUtils.shareBackupZip(context, (status) {
+      statusNotifier.value = status;
+    });
+
+    if (context.mounted) Navigator.of(context).pop();
+
+    if (!success && context.mounted) {
+      await showDialog(
+          context: context,
+          builder: (BuildContext context) {
+            return AlertDialog(
+                title: Text(AppLocalizations.of(context)!.errorTitle),
+                actions: [
+                  TextButton(
+                    child:
+                        Text(MaterialLocalizations.of(context).okButtonLabel),
+                    onPressed: () async {
+                      Navigator.pop(context);
+                    },
+                  ),
+                ],
+                content:
+                    Text(AppLocalizations.of(context)!.backupErrorDescription));
+          });
+    }
+  }
+
+  Future<void> _googleSignIn(BuildContext context) async {
+    try {
+      final email = await GoogleDriveBackupService.instance.signIn();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Signed in as $email')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Google sign-in failed: $e')),
+      );
+    }
+  }
+
+  Future<void> _googleDriveBackup(BuildContext context) async {
+    ValueNotifier<String> statusNotifier = ValueNotifier<String>("");
+
+    BackupRestoreUtils.showLoadingStatus(context, statusNotifier);
+
+    bool success = false;
+    try {
+      success = await GoogleDriveBackupService.instance.uploadBackup(
+        context,
+        (status) => statusNotifier.value = status,
+      );
+    } catch (e) {
+      statusNotifier.value = '$e';
+      await Future.delayed(const Duration(seconds: 4));
+    }
+
+    if (context.mounted) Navigator.of(context).pop();
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(success
+            ? 'Backup uploaded to Google Drive.'
+            : 'Google Drive backup failed.'),
+      ),
+    );
+  }
+
+  Future<void> _googleSignOut(BuildContext context) async {
+    await GoogleDriveBackupService.instance.signOut();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Signed out of Google.')),
+    );
+  }
+
   Future<void> _restoreData(BuildContext context) async {
     ValueNotifier<String> statusNotifier = ValueNotifier<String>("");
 
@@ -279,6 +363,30 @@ class _BackupRestoreSettingsState extends State<BackupRestoreSettings> {
               icon: Icon(Icons.backup_rounded),
               onPressed: () async {
                 await _backupData(context);
+              }),
+          SettingsIconAction(
+              title: 'Cloud Backup',
+              icon: Icon(Icons.cloud_upload_rounded),
+              onPressed: () async {
+                await _cloudBackupData(context);
+              }),
+          SettingsIconAction(
+              title: 'Sign in to Google',
+              icon: Icon(Icons.login_rounded),
+              onPressed: () async {
+                await _googleSignIn(context);
+              }),
+          SettingsIconAction(
+              title: 'Upload Backup to Google Drive',
+              icon: Icon(Icons.cloud_done_rounded),
+              onPressed: () async {
+                await _googleDriveBackup(context);
+              }),
+          SettingsIconAction(
+              title: 'Sign out of Google',
+              icon: Icon(Icons.logout_rounded),
+              onPressed: () async {
+                await _googleSignOut(context);
               }),
           SettingsIconAction(
               title: AppLocalizations.of(context)!.settingsRestore,
