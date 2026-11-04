@@ -4,6 +4,33 @@
 <h1 align="center">Daily You</h1>
 <h2 align="center">Every day is worth remembering…</h2>
 
+> [!NOTE]
+> **This is a personal fork of [Daily You](https://github.com/Demizo/Daily_You) by [Demizo](https://github.com/Demizo).**
+> All credit for the app, its design and its original features goes to Demizo and the Daily You contributors. This fork is not affiliated with or endorsed by the original project. If you just want the app, please use the [original project](https://github.com/Demizo/Daily_You).
+
+## Credits
+
+- **Original app:** [Daily You](https://github.com/Demizo/Daily_You) by [Demizo](https://github.com/Demizo)
+- **Original downloads:** [F-Droid](https://f-droid.org/en/packages/com.demizo.daily_you/) · [IzzyOnDroid](https://apt.izzysoft.de/fdroid/index/apk/com.demizo.daily_you) · [GitHub Releases](https://github.com/Demizo/Daily_You/releases/latest)
+- **Translations:** [Daily You on Weblate](https://hosted.weblate.org/projects/daily-you/)
+- **Support the original developer:** [Liberapay](https://liberapay.com/Daily-You/donate) · [Buy Me A Coffee](https://buymeacoffee.com/demizo)
+
+## What's new in this fork
+
+### Albums
+
+A new **Albums** tab (bottom navigation and drawer) lets you group your existing logs and photos into named collections.
+
+- **Create, rename and delete albums.** Deleting an album only removes the album, your logs are kept.
+- **Add from your existing logs.** Pick logs, images, or both, using a *Both / Logs / Images* filter.
+- **Customize each album item.** Edit its text line by line and choose which of the log's images appear in the album.
+- **Album view.** Open an album to browse its items.
+- Albums are stored locally in the app database, like the rest of your data.
+
+> Everything else in the app works as in the original Daily You, described below.
+
+---
+
 Capture the moments that matter. **Daily You** helps you log your thoughts, track your mood, and keep a diary of meaningful moments, every day. Whether you're journaling, reflecting, or just noting what made you smile, **Daily You** gives you a private space that's truly your own.
 
 Join a community that believes **your journal should be yours**, not a product.
@@ -33,7 +60,9 @@ Join a community that believes **your journal should be yours**, not a product.
 
 **Daily You** is free, open source, and community supported. Built around the belief that your diary should be yours forever, not a subscription. No accounts, no ads, no locked features, and no tracking or data collection. Just your story, on your device, owned by you.
 
-## Download 
+## Download (original app)
+> These links install the **original** Daily You, not this fork. To use this fork, build it from source (see [Development](#development)).
+
 
 [![Downloads](https://img.shields.io/github/downloads/Demizo/Daily_You/total)](https://github.com/Demizo/Daily_You/releases)
 [<img src="https://shields.rbtlog.dev/simple/com.demizo.daily_you" alt="RB Status">](https://shields.rbtlog.dev/com.demizo.daily_you)
@@ -42,7 +71,7 @@ Join a community that believes **your journal should be yours**, not a product.
 [<img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" height="80">](https://apt.izzysoft.de/fdroid/index/apk/com.demizo.daily_you)
 [<img src="https://github.com/machiav3lli/oandbackupx/blob/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" alt="Get it on GitHub" height="80">](https://github.com/Demizo/Daily_You/releases/latest)
 
-## Support The App
+## Support The Original App
 **Daily You** is _free forever_ since everyone deserves a journal that is truly their own. If you find yourself enjoying the app, please consider supporting its continued development.
 
 [<img src="https://img.shields.io/badge/Liberapay-F6C915?style=for-the-badge&logo=liberapay&logoColor=black" width="auto" height="100" alt="Donate using Liberapay">](https://liberapay.com/Daily-You/donate)
@@ -64,4 +93,4 @@ Everyone should have access to a journal! **Daily You** uses [Weblate](https://w
 The full development environment is defined using [Nix](https://nixos.org/). Simply, install the [Nix Package Manager](https://nixos.org/download/), clone the repository, enter the project directory, and run `nix develop`, that's it! Alternatively, **Daily You** is built using Flutter. You can directly [install Flutter](https://docs.flutter.dev/get-started/install), clone the repository, enter the project directory, and run `flutter pub get`.
 
 ## License
-This software is free software licensed under the GNU General Public License 3.0.
+This software is free software licensed under the GNU General Public License 3.0. Daily You is copyright of Demizo and its contributors; this fork keeps the same license and the original [LICENSE](LICENSE) file. Changes made in this fork are listed under [What's new in this fork](#whats-new-in-this-fork) and in the commit history.
